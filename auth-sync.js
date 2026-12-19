@@ -69,11 +69,27 @@ Storage.prototype.setItem = function(key, value) {
   originalSetItem.call(this, key, value);
   if (key === KEY && token) scheduleProgressSync();
 };
-document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("registerBtn")?.addEventListener("click", () => signIn("register"));
-  document.getElementById("loginBtn")?.addEventListener("click", () => signIn("login"));
-  document.getElementById("logoutBtn")?.addEventListener("click", () => {
-    token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage("Logged out. Your progress remains saved in this browser.");
-  });
+
+function bindAuthControls() {
+  const register = document.getElementById("registerBtn");
+  const login = document.getElementById("loginBtn");
+  const logout = document.getElementById("logoutBtn");
+  if (!register || !login || !logout) {
+    authMessage("Login controls could not initialize. Please reload the page.", true);
+    return;
+  }
+  register.onclick = () => signIn("register");
+  login.onclick = () => signIn("login");
+  logout.onclick = () => {
+    token = "";
+    localStorage.removeItem(TOKEN_KEY);
+    authUI();
+    authMessage("Logged out. Your progress remains saved in this browser.");
+  };
   restoreCloudSession();
-});
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bindAuthControls, { once: true });
+} else {
+  bindAuthControls();
+}
