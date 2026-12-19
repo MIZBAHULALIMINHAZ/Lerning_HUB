@@ -1,0 +1,18 @@
+{
+  "name": "Learning Hub",
+  "short_name": "Learning Hub",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#101827",
+  "description": "Personal Software Engineering, AI Engineering and AI Research roadmap tracker",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
