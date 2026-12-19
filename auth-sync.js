@@ -1,6 +1,6 @@
 const API_BASE = "https://lerning-hub-api.onrender.com";
 const TOKEN_KEY = "learning-hub-token-v1";
-const LH_PROGRESS_KEY = "learning-hub-progress-v1";
+const PROGRESS_STORAGE_KEY = "learning-hub-progress-v1";
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let syncTimer = null;
 
@@ -28,7 +28,7 @@ async function api(path, method = "GET", body) {
 async function syncProgress() {
   if (!token) return;
   try {
-    const progress = JSON.parse(localStorage.getItem(LH_PROGRESS_KEY) || "{}");
+    const progress = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
     await api("/api/progress", "PUT", { progress });
     const state = document.getElementById("syncState"); if (state) state.textContent = "Cloud synced";
   } catch (error) { authMessage("Cloud sync failed: " + error.message, true); }
@@ -43,9 +43,9 @@ async function signIn(mode) {
     const result = await api("/api/auth/" + mode, "POST", { email, password });
     token = result.access_token; localStorage.setItem(TOKEN_KEY, token);
     const cloud = await api("/api/progress");
-    const local = JSON.parse(localStorage.getItem(LH_PROGRESS_KEY) || "{}");
+    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
     const merged = { ...(cloud.progress || {}), ...local };
-    localStorage.setItem(LH_PROGRESS_KEY, JSON.stringify(merged));
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(merged));
     await syncProgress();
     authUI(result.email);
     authMessage(mode === "register" ? "Account created. Existing browser progress was synced." : "Logged in. Browser and cloud progress were merged.");
@@ -57,8 +57,8 @@ async function restoreCloudSession() {
   try {
     const me = await api("/api/auth/me");
     const cloud = await api("/api/progress");
-    const local = JSON.parse(localStorage.getItem(LH_PROGRESS_KEY) || "{}");
-    localStorage.setItem(LH_PROGRESS_KEY, JSON.stringify({ ...(cloud.progress || {}), ...local }));
+    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ ...(cloud.progress || {}), ...local }));
     authUI(me.email); await syncProgress();
     if (typeof render === "function") render();
   } catch { token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage("Session expired. Please log in again.", true); }
@@ -67,7 +67,7 @@ async function restoreCloudSession() {
 const originalSetItem = Storage.prototype.setItem;
 Storage.prototype.setItem = function(key, value) {
   originalSetItem.call(this, key, value);
-  if (key === LH_PROGRESS_KEY && token) scheduleProgressSync();
+  if (key === PROGRESS_STORAGE_KEY && token) scheduleProgressSync();
 };
 
 window.learningHubAuth = signIn;
