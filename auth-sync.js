@@ -63,7 +63,13 @@ async function restoreCloudSession() {
     if (typeof render === "function") render();
   } catch { token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage("Session expired. Please log in again.", true); }
 }
-document.addEventListener("DOMContentLoaded", () => {
+
+const originalSetItem = Storage.prototype.setItem;
+Storage.prototype.setItem = function(key, value) {
+  originalSetItem.call(this, key, value);
+  if (key === KEY && token) scheduleProgressSync();
+};
+\ndocument.addEventListener("DOMContentLoaded", () => {
   document.getElementById("registerBtn")?.addEventListener("click", () => signIn("register"));
   document.getElementById("loginBtn")?.addEventListener("click", () => signIn("login"));
   document.getElementById("logoutBtn")?.addEventListener("click", () => {
