@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: learning-hub-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URL
+        sync: false
+      - key: DB_NAME
+        value: learning_hub
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_ORIGIN
+        value: https://mizbahulaliminhaz.github.io
