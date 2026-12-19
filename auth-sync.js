@@ -13,7 +13,8 @@ const authUI = (email = "") => {
   ["authEmail", "authPassword", "registerBtn", "loginBtn"].forEach(id => {
     const el = document.getElementById(id); if (el) el.hidden = signed;
   });
-  const logout = document.getElementById("logoutBtn"); if (logout) logout.hidden = !signed;\n  const sync = document.getElementById("syncNowBtn"); if (sync) sync.hidden = !signed;
+  const logout = document.getElementById("logoutBtn"); if (logout) logout.hidden = !signed;
+  const sync = document.getElementById("syncNowBtn"); if (sync) sync.hidden = !signed;
   const state = document.getElementById("syncState");
   if (state) state.textContent = signed ? (email || "Signed in") + " · Cloud sync enabled" : "Not signed in · Local save active";
 };
