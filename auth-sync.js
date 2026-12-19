@@ -36,7 +36,10 @@ async function api(path, method = "GET", body) {
   // The free server sleeps when idle; tell the user why it is slow instead of looking frozen.
   const slow = setTimeout(() => setState("Waking up the server… this can take up to a minute"), 6000);
   try {
-    const response = await fetch(API_BASE + path, { method, headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined });
+    // Cache-busting query instead of cache:"no-store" - that option adds Cache-Control/Pragma request
+    // headers which the server's CORS rules reject, which would block every request.
+    const url = API_BASE + path + (method === "GET" ? (path.includes("?") ? "&" : "?") + "_=" + Date.now() : "");
+    const response = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401 && token) {
       dropSession();
