@@ -26,6 +26,35 @@ async function api(path, method = "GET", body) {
   return data;
 }
 let dirty = false, syncing = false;
+function mergeProgress(remote, local) {
+  const merged = {};
+  for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+    const a = remote[key], b = local[key];
+    const doneA = a === true || (a && typeof a === "object" && a.status === "Completed");
+    const doneB = b === true || (b && typeof b === "object" && b.status === "Completed");
+    if (doneA || doneB) merged[key] = true;
+  }
+  return merged;
+}
+// Puts data into the page itself (its in-memory copy) and into localStorage, without triggering "unsynced".
+function applyProgress(data) {
+  originalSetItem.call(localStorage, PROGRESS_STORAGE_KEY, JSON.stringify(data));
+  try { saved = data; } catch (e) {}
+  if (typeof render === "function") render();
+}
+// Login: download progress from the database (no upload).
+async function pullFromCloud() {
+  const state = document.getElementById("syncState");
+  if (state) state.textContent = "Loading your data from cloud…";
+  const cloud = await api("/api/progress");
+  const remote = cloud.progress || {};
+  const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
+  const merged = mergeProgress(remote, local);
+  applyProgress(merged);
+  const same = JSON.stringify(Object.keys(merged).sort()) === JSON.stringify(Object.keys(remote).filter(k => merged[k]).sort());
+  dirty = !same;
+  if (state) state.textContent = same ? "Loaded from cloud" : "Unsynced changes · click Save & Sync";
+}
 async function syncProgress() {
   if (!token) { authMessage("Please log in first to save & sync.", true); return; }
   if (syncing) return;
@@ -38,19 +67,12 @@ async function syncProgress() {
     const cloud = await api("/api/progress");
     const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
     const remote = cloud.progress || {};
-    const merged = {};
-    for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
-      const a = remote[key], b = local[key];
-      const doneA = a === true || (a && typeof a === "object" && a.status === "Completed");
-      const doneB = b === true || (b && typeof b === "object" && b.status === "Completed");
-      if (doneA || doneB) merged[key] = true;
-    }
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(merged));
+    const merged = mergeProgress(remote, local);
+    applyProgress(merged);
     await api("/api/progress", "PUT", { progress: merged });
     dirty = false;
     if (state) state.textContent = "Saved & synced";
     authMessage("");
-    if (typeof render === "function") render();
   } catch (error) {
     if (state) state.textContent = "Sync failed";
     authMessage("Cloud sync failed: " + error.message, true);
@@ -75,7 +97,8 @@ async function signIn(mode) {
     const result = await api("/api/auth/" + mode, "POST", { email, password });
     token = result.access_token; localStorage.setItem(TOKEN_KEY, token);
     authUI(result.email);
-    authMessage(mode === "register" ? "Account created. Click Save & Sync to upload your progress." : "Logged in. Click Save & Sync to merge your progress with the cloud.");
+    await pullFromCloud();
+    authMessage(mode === "register" ? "Account created. Click Save & Sync to upload your progress." : "Logged in. Your data was loaded from the cloud.");
   } catch (error) { token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage(error.message, true); }
 }
 async function restoreCloudSession() {
@@ -83,6 +106,7 @@ async function restoreCloudSession() {
   try {
     const me = await api("/api/auth/me");
     authUI(me.email);
+    await pullFromCloud();
   } catch { token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage("Session expired. Please log in again.", true); }
 }
 
