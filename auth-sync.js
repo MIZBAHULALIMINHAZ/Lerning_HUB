@@ -26,29 +26,55 @@ async function api(path, method = "GET", body) {
   if (!response.ok) throw new Error(data.detail || "Request failed (" + response.status + ")");
   return data;
 }
+const DIRTY_KEY = "learning-hub-progress-dirty-v1";
+const originalSetItem = Storage.prototype.setItem;
+let changeSeq = 0;
+let syncing = false;
+let syncAgain = false;
+const readLocal = () => { try { return JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}"); } catch { return {}; } };
+// Writes progress without triggering the change hook below, so a sync never schedules another sync.
+const writeLocal = progress => originalSetItem.call(localStorage, PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+const isDone = v => v === true || (!!v && typeof v === "object" && v.status === "Completed");
+// Union of completed topics; used only when first linking this browser to an account.
+function mergeCompleted(remote, local) {
+  const merged = {};
+  for (const key of new Set([...Object.keys(remote || {}), ...Object.keys(local || {})])) {
+    if (isDone((remote || {})[key]) || isDone((local || {})[key])) merged[key] = true;
+  }
+  return merged;
+}
 async function syncProgress() {
   if (!token) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
   const state = document.getElementById("syncState");
   try {
     if (state) state.textContent = "Syncing…";
-    const cloud = await api("/api/progress");
-    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
-    const remote = cloud.progress || {};
-    const merged = {};
-    for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
-      const a = remote[key], b = local[key];
-      const doneA = a === true || (a && typeof a === "object" && a.status === "Completed");
-      const doneB = b === true || (b && typeof b === "object" && b.status === "Completed");
-      if (doneA || doneB) merged[key] = true;
+    const seq = changeSeq;
+    if (localStorage.getItem(DIRTY_KEY)) {
+      // This browser has unsynced edits (including un-checks): it is the source of truth.
+      await api("/api/progress", "PUT", { progress: readLocal() });
+      if (seq === changeSeq) localStorage.removeItem(DIRTY_KEY);
+    } else {
+      // Nothing changed here: take the cloud copy so edits from other devices show up.
+      const cloud = await api("/api/progress");
+      if (seq === changeSeq && !localStorage.getItem(DIRTY_KEY)) writeLocal(cloud.progress || {});
     }
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(merged));
-    await api("/api/progress", "PUT", { progress: merged });
     if (state) state.textContent = "Saved & synced";
     if (typeof render === "function") render();
   } catch (error) {
     if (state) state.textContent = "Sync failed";
     authMessage("Cloud sync failed: " + error.message, true);
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; syncProgress(); }
   }
+}
+async function linkLocalProgress() {
+  const cloud = await api("/api/progress");
+  writeLocal(mergeCompleted(cloud.progress, readLocal()));
+  originalSetItem.call(localStorage, DIRTY_KEY, "1");
+  await syncProgress();
 }
 function scheduleProgressSync() { if (token) { clearTimeout(syncTimer); syncTimer = setTimeout(syncProgress, 700); } }
 async function signIn(mode) {
@@ -59,11 +85,7 @@ async function signIn(mode) {
   try {
     const result = await api("/api/auth/" + mode, "POST", { email, password });
     token = result.access_token; localStorage.setItem(TOKEN_KEY, token);
-    const cloud = await api("/api/progress");
-    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
-    const merged = { ...(cloud.progress || {}), ...local };
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(merged));
-    await syncProgress();
+    await linkLocalProgress();
     authUI(result.email);
     authMessage(mode === "register" ? "Account created. Existing browser progress was synced." : "Logged in. Browser and cloud progress were merged.");
     if (typeof render === "function") render();
@@ -73,18 +95,19 @@ async function restoreCloudSession() {
   if (!token) return authUI();
   try {
     const me = await api("/api/auth/me");
-    const cloud = await api("/api/progress");
-    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
-    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ ...(cloud.progress || {}), ...local }));
     authUI(me.email); await syncProgress();
     if (typeof render === "function") render();
   } catch { token = ""; localStorage.removeItem(TOKEN_KEY); authUI(); authMessage("Session expired. Please log in again.", true); }
 }
 
-const originalSetItem = Storage.prototype.setItem;
+// The page saves progress with localStorage.setItem: mark it as an unsynced local edit.
 Storage.prototype.setItem = function(key, value) {
   originalSetItem.call(this, key, value);
-  if (key === PROGRESS_STORAGE_KEY && token) scheduleProgressSync();
+  if (key === PROGRESS_STORAGE_KEY && this === localStorage) {
+    changeSeq++;
+    originalSetItem.call(this, DIRTY_KEY, "1");
+    scheduleProgressSync();
+  }
 };
 
 window.learningHubAuth = signIn;
