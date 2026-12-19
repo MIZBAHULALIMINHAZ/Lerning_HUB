@@ -91,11 +91,13 @@ function bindAuthControls() {
   const register = document.getElementById("registerBtn");
   const login = document.getElementById("loginBtn");
   const logout = document.getElementById("logoutBtn");
-  if (!register || !login || !logout) {
+  const sync = document.getElementById("syncNowBtn");
+  if (!register || !login || !logout || !sync) {
     authMessage("Login controls could not initialize. Please reload the page.", true);
     return;
   }
-  sync.onclick = () => syncProgress();\n  register.onclick = () => signIn("register");
+  sync.onclick = () => syncProgress();
+  register.onclick = () => signIn("register");
   login.onclick = () => signIn("login");
   logout.onclick = () => {
     token = "";
@@ -104,6 +106,9 @@ function bindAuthControls() {
     authMessage("Logged out. Your progress remains saved in this browser.");
   };
   restoreCloudSession();
+  window.addEventListener("focus", () => { if (token) syncProgress(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && token) syncProgress(); });
+  window.setInterval(() => { if (token && !document.hidden) syncProgress(); }, 30000);
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", bindAuthControls, { once: true });
