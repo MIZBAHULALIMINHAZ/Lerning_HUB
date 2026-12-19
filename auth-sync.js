@@ -70,6 +70,7 @@ Storage.prototype.setItem = function(key, value) {
   if (key === KEY && token) scheduleProgressSync();
 };
 
+window.learningHubAuth = signIn;
 function bindAuthControls() {
   const register = document.getElementById("registerBtn");
   const login = document.getElementById("loginBtn");
