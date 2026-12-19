@@ -13,7 +13,7 @@ const authUI = (email = "") => {
   ["authEmail", "authPassword", "registerBtn", "loginBtn"].forEach(id => {
     const el = document.getElementById(id); if (el) el.hidden = signed;
   });
-  const logout = document.getElementById("logoutBtn"); if (logout) logout.hidden = !signed;
+  const logout = document.getElementById("logoutBtn"); if (logout) logout.hidden = !signed;\n  const sync = document.getElementById("syncNowBtn"); if (sync) sync.hidden = !signed;
   const state = document.getElementById("syncState");
   if (state) state.textContent = signed ? (email || "Signed in") + " · Cloud sync enabled" : "Not signed in · Local save active";
 };
@@ -27,11 +27,27 @@ async function api(path, method = "GET", body) {
 }
 async function syncProgress() {
   if (!token) return;
+  const state = document.getElementById("syncState");
   try {
-    const progress = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
-    await api("/api/progress", "PUT", { progress });
-    const state = document.getElementById("syncState"); if (state) state.textContent = "Cloud synced";
-  } catch (error) { authMessage("Cloud sync failed: " + error.message, true); }
+    if (state) state.textContent = "Syncing…";
+    const cloud = await api("/api/progress");
+    const local = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || "{}");
+    const remote = cloud.progress || {};
+    const merged = {};
+    for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+      const a = remote[key], b = local[key];
+      const doneA = a === true || (a && typeof a === "object" && a.status === "Completed");
+      const doneB = b === true || (b && typeof b === "object" && b.status === "Completed");
+      if (doneA || doneB) merged[key] = true;
+    }
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(merged));
+    await api("/api/progress", "PUT", { progress: merged });
+    if (state) state.textContent = "Saved & synced";
+    if (typeof render === "function") render();
+  } catch (error) {
+    if (state) state.textContent = "Sync failed";
+    authMessage("Cloud sync failed: " + error.message, true);
+  }
 }
 function scheduleProgressSync() { if (token) { clearTimeout(syncTimer); syncTimer = setTimeout(syncProgress, 700); } }
 async function signIn(mode) {
@@ -79,7 +95,7 @@ function bindAuthControls() {
     authMessage("Login controls could not initialize. Please reload the page.", true);
     return;
   }
-  register.onclick = () => signIn("register");
+  sync.onclick = () => syncProgress();\n  register.onclick = () => signIn("register");
   login.onclick = () => signIn("login");
   logout.onclick = () => {
     token = "";
